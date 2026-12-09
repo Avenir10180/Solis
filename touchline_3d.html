@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Touchline 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#183b32,#07120e 75%);color:#f2fff5;font-family:system-ui,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:14px}
+main{width:min(1000px,100%)}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px}h1{margin:0;font-size:clamp(25px,5vw,38px);letter-spacing:-1.5px}h1 span{color:#76f0a2}.sub{font-size:11px;letter-spacing:2px;color:#a8c5b4}.hud{background:#10271d;border:1px solid #315542;border-radius:13px 13px 0 0;display:flex;justify-content:space-between;align-items:center;padding:10px 16px}.score{font-size:27px;font-weight:900;font-variant-numeric:tabular-nums}.muted{color:#a8c5b4;font-size:13px}canvas{display:block;width:100%;height:auto;background:#246c40;border:1px solid #315542;border-top:0;border-radius:0 0 13px 13px;touch-action:none;box-shadow:0 20px 55px #0008}.bar{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin:13px 0}button{background:#173b2a;color:#f2fff5;border:1px solid #477457;border-radius:10px;padding:10px 16px;font-weight:750;cursor:pointer}button.primary{background:#5bdf89;color:#082014;border-color:#5bdf89}button:active{transform:scale(.97)}#status{text-align:center;color:#b3cbbb;font-size:13px;min-height:20px}.pad{display:none;grid-template-columns:repeat(3,55px);gap:6px;justify-content:center;margin:10px auto}.pad button{padding:12px 0;font-size:18px;touch-action:none}@media(max-width:650px){.pad{display:grid}.sub{display:none}}
+</style></head>
+<body><main>
+<header><div><div class="sub">3D-STYLE FOOTBALL ARCADE</div><h1>TOUCH<span>LINE 3D</span></h1></div><div class="sub">YOU 🟢 VS CPU 🔵</div></header>
+<div class="hud"><strong>🟢 YOU</strong><div class="score"><span id="us">0</span> <span style="color:#668675">:</span> <span id="them">0</span></div><div style="text-align:right"><strong>CPU 🔵</strong><div class="muted" id="time">01:30</div></div></div>
+<canvas id="game" width="960" height="600"></canvas>
+<div id="status">Press Start Match. Score in the far goal!</div>
+<div class="bar"><button class="primary" id="start">▶ Start match</button><button id="pause">Ⅱ Pause</button><button id="kick">⚽ Shoot</button></div>
+<div class="pad"><span></span><button data-k="ArrowUp">▲</button><span></span><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button></div>
+<div class="muted" style="text-align:center">Move: WASD / arrow keys · Shoot: Space · On mobile, use the arrows and Shoot button.</div>
+</main>
+<script>
+(()=>{
+const c=document.getElementById('game'),g=c.getContext('2d'),W=960,H=600;
+const $=id=>document.getElementById(id);let keys={},score=0,against=0,seconds=90,active=false,paused=false,last=0,raf=0;
+const me={x:-5,z:0,vx:0,vz:0,r:0.48,color:'#39e77c',shirt:'#0c9c50'};
+const rival={x:5,z:0,vx:0,vz:0,r:.48,color:'#58aaff',shirt:'#1766b5'};
+const ball={x:0,z:0,y:.18,vx:0,vz:0,vy:0,r:.19};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function project(x,z,y=0){let depth=(z+9)/18;let scale=.72+depth*.38;return {x:W/2+x*48*scale,y:100+depth*440-y*120*scale,scale};}
+function ellipse(x,y,rx,ry,color){g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();}
+function field(){
+ g.clearRect(0,0,W,H);let tl=project(-10,-9),tr=project(10,-9),br=project(10,9),bl=project(-10,9);
+ let gr=g.createLinearGradient(0,80,0,600);gr.addColorStop(0,'#246b3e');gr.addColorStop(1,'#3b9a55');
+ g.fillStyle=gr;g.beginPath();g.moveTo(tl.x,tl.y);g.lineTo(tr.x,tr.y);g.lineTo(br.x,br.y);g.lineTo(bl.x,bl.y);g.closePath();g.fill();
+ for(let i=0;i<10;i++){let x=-10+i*2;let a=project(x,-9),b=project(x+1,9),d=project(x+2,9),e=project(x+1,-9);if(i%2===0){g.fillStyle='#ffffff09';g.beginPath();g.moveTo(a.x,a.y);g.lineTo(e.x,e.y);g.lineTo(d.x,d.y);g.lineTo(b.x,b.y);g.fill();}}
+ g.strokeStyle='#eaffefcc';g.lineWidth=3;g.lineCap='round';
+ function line(points){g.beginPath();points.forEach((p,i)=>{let q=project(p[0],p[1]);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y)});g.stroke();}
+ line([[-10,-9],[10,-9],[10,9],[-10,9],[-10,-9]]);
+ line([[0,-9],[0,9]]);
+ // center circle
+ let cc=project(0,0);g.beginPath();g.ellipse(cc.x,cc.y,48*cc.scale,95*cc.scale,0,0,Math.PI*2);g.stroke();
+ // penalty boxes and goals
+ line([[-4,-9],[ -4,-6],[4,-6],[4,-9]]);
+ line([[-4,9],[-4,6],[4,6],[4,9]]);
+ line([[-1.8,-9],[-1.8,-8],[1.8,-8],[1.8,-9]]);
+ line([[-1.8,9],[-1.8,8],[1.8,8],[1.8,9]]);
+ function goal(z){let a=project(-1.8,z),b=project(1.8,z);g.strokeStyle='#f4fff5';g.lineWidth=7;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.lineTo(b.x,b.y-48);g.lineTo(a.x,a.y-48);g.closePath();g.stroke();g.strokeStyle='#ffffff55';g.lineWidth=1;for(let i=1;i<6;i++){let x=a.x+(b.x-a.x)*i/6;g.beginPath();g.moveTo(x,a.y);g.lineTo(x,a.y-48);g.stroke();}g.beginPath();g.moveTo(a.x,a.y-24);g.lineTo(b.x,a.y-24);g.stroke();}
+ goal(-9);goal(9);
+}
+function drawPlayer(p,label){
+ const q=project(p.x,p.z);let s=q.scale;
+ ellipse(q.x,q.y+7*s,22*s,10*s,'#06160d66');
+ // legs
+ g.strokeStyle='#101c24';g.lineWidth=8*s;g.lineCap='round';g.beginPath();g.moveTo(q.x-7*s,q.y-2*s);g.lineTo(q.x-10*s,q.y+16*s);g.moveTo(q.x+7*s,q.y-2*s);g.lineTo(q.x+10*s,q.y+16*s);g.stroke();
+ // torso with gradient
+ let grad=g.createLinearGradient(q.x-14*s,q.y-28*s,q.x+15*s,q.y+8*s);grad.addColorStop(0,p.color);grad.addColorStop(1,p.shirt);
+ g.fillStyle=grad;g.beginPath();g.ellipse(q.x,q.y-12*s,15*s,19*s,0,0,Math.PI*2);g.fill();g.strokeStyle='#eafff2';g.lineWidth=2*s;g.stroke();
+ // head
+ let hg=g.createRadialGradient(q.x-4*s,q.y-38*s,2*s,q.x,q.y-34*s,11*s);hg.addColorStop(0,'#ffe0bd');hg.addColorStop(1,'#b97851');g.fillStyle=hg;g.beginPath();g.arc(q.x,q.y-34*s,10*s,0,Math.PI*2);g.fill();
+ g.fillStyle='#fff';g.font=`bold ${12*s}px system-ui`;g.textAlign='center';g.fillText(label,q.x,q.y-56*s);
+}
+function drawBall(){let q=project(ball.x,ball.z,0),s=q.scale;ellipse(q.x,q.y+5*s,12*s,5*s,'#06160d55');let b=project(ball.x,ball.z,ball.y);let r=10*s;let grad=g.createRadialGradient(b.x-4*s,b.y-4*s,1,b.x,b.y,r);grad.addColorStop(0,'#fff');grad.addColorStop(1,'#a9b6b0');g.fillStyle=grad;g.beginPath();g.arc(b.x,b.y,r,0,Math.PI*2);g.fill();g.strokeStyle='#17251c';g.lineWidth=2*s;g.stroke();g.fillStyle='#18251d';g.font=`${9*s}px Arial`;g.fillText('⬟',b.x,b.y+3*s);}
+function render(){field();let objects=[{z:me.z,fn:()=>drawPlayer(me,'YOU')},{z:rival.z,fn:()=>drawPlayer(rival,'CPU')},{z:ball.z,fn:drawBall}].sort((a,b)=>a.z-b.z);objects.forEach(o=>o.fn());}
+function reset(){me.x=-5;me.z=0;me.vx=me.vz=0;rival.x=5;rival.z=0;rival.vx=rival.vz=0;ball.x=0;ball.z=0;ball.y=.18;ball.vx=ball.vz=ball.vy=0;}
+function shoot(){let dx=ball.x-me.x,dz=ball.z-me.z,d=Math.hypot(dx,dz);if(d<1.5){let len=Math.hypot(9-me.x,-me.z)||1;ball.vx=dx/d*2.5+(9-me.x)/len*7;ball.vz=dz/d*2.5+(-me.z)/len*4;ball.vy=2.5;$('status').textContent='Shot!';}else $('status').textContent='Move closer to the ball to shoot.';}
+function goalCheck(){if(Math.abs(ball.x)<1.8&&(ball.z>8.9||ball.z< -8.9)){if(ball.z>0){score++;$('status').textContent='GOAL! What a finish! ⚽';}else{against++;$('status').textContent='CPU scored. Keep going!';}$('us').textContent=score;$('them').textContent=against;reset();}}
+function update(dt){
+ seconds-=dt;if(seconds<=0){seconds=0;active=false;$('status').textContent=score>against?'FULL TIME — YOU WIN 🏆':score<against?'FULL TIME — CPU WINS':'FULL TIME — DRAW';}
+ let dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),dz=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0),n=Math.hypot(dx,dz)||1;
+ me.vx=dx/n*5;me.vz=dz/n*5;me.x=clamp(me.x+me.vx*dt,-9.3,9.3);me.z=clamp(me.z+me.vz*dt,-8.5,8.5);
+ // CPU chases ball, and moves toward the player's goal when defending.
+ let tx=ball.x,tz=ball.z,ax=tx-rival.x,az=tz-rival.z,dist=Math.hypot(ax,az)||1;
+ rival.vx+=(ax/dist)*10*dt;rival.vz+=(az/dist)*10*dt;let sp=Math.hypot(rival.vx,rival.vz);if(sp>3.7){rival.vx*=3.7/sp;rival.vz*=3.7/sp;}
+ rival.x=clamp(rival.x+rival.vx*dt,-9.3,9.3);rival.z=clamp(rival.z+rival.vz*dt,-8.5,8.5);rival.vx*=.94;rival.vz*=.94;
+ for(let p of [me,rival]){let x=ball.x-p.x,z=ball.z-p.z,d=Math.hypot(x,z),min=.72;if(d<min){let l=d||1;x/=l;z/=l;ball.x=p.x+x*min;ball.z=p.z+z*min;ball.vx+=x*3+p.vx*.25;ball.vz+=z*3+p.vz*.25;}}
+ ball.x+=ball.vx*dt;ball.z+=ball.vz*dt;ball.y+=ball.vy*dt;ball.vy-=9.8*dt;if(ball.y<.18){ball.y=.18;ball.vy=Math.abs(ball.vy)*.35;}ball.vx*=Math.pow(.985,dt*60);ball.vz*=Math.pow(.985,dt*60);
+ if(Math.abs(ball.x)>9.5){ball.x=clamp(ball.x,-9.5,9.5);ball.vx*=-.7;}
+ if(Math.abs(ball.z)>9.5){if(Math.abs(ball.x)>1.8||Math.abs(ball.z)>9.8){ball.z=clamp(ball.z,-9.5,9.5);ball.vz*=-.7;}}
+ goalCheck();$('time').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+}
+function loop(t){if(!active)return;let dt=Math.min((t-last)/1000,.035);last=t;update(dt);render();if(active)raf=requestAnimationFrame(loop);else render();}
+function start(){cancelAnimationFrame(raf);score=against=0;seconds=90;$('us').textContent=$('them').textContent='0';reset();active=true;paused=false;$('status').textContent='Match on! Attack the far goal.';last=performance.now();raf=requestAnimationFrame(loop);}
+function pause(){if(!active&&seconds===0)return;if(!active){active=true;last=performance.now();raf=requestAnimationFrame(loop);$('status').textContent='Back in play!';}else{active=false;cancelAnimationFrame(raf);$('status').textContent='Paused — press Pause to continue.';}}
+document.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.code==='Space'&&!e.repeat)shoot();});
+document.addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('[data-k]').forEach(b=>{let k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+$('start').onclick=start;$('pause').onclick=pause;$('kick').onclick=shoot;reset();render();
+})();
+</script></body></html>
